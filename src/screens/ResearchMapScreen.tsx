@@ -1,48 +1,85 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Network,
   ZoomIn,
   ZoomOut,
   RotateCcw,
-  Sparkles,
   Layers,
   Clock,
-  Filter,
   X,
-  ExternalLink,
-  ChevronRight,
-  BookOpen
+  BookOpen,
+  Loader2
 } from 'lucide-react';
-import { MapNode, MapLink, NavTab } from '../types';
-import { DEMO_MAP_NODES, DEMO_MAP_LINKS, DEMO_PAPERS } from '../data/demoData';
+import { MapNode, MapLink, Paper, NavTab } from '../types';
+import { fetchResearchMap, getOrCreateDemoProject } from '../services/api';
 
 interface ResearchMapScreenProps {
   onSelectPaper: (paperId: string) => void;
   onNavigate: (tab: NavTab) => void;
+  projectId?: string;
 }
 
 export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
   onSelectPaper,
-  onNavigate
+  onNavigate,
+  projectId
 }) => {
   const [viewMode, setViewMode] = useState<'topics' | 'timeline'>('topics');
   const [zoomLevel, setZoomLevel] = useState<number>(1);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('node-cv');
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [activeCluster, setActiveCluster] = useState<string>('All');
 
-  const clusters = ['All', 'Deep Learning Core', 'Computer Vision', 'Edge AI & IoT', 'Bio-Sensing & Quantum'];
+  const [mapNodes, setMapNodes] = useState<MapNode[]>([]);
+  const [mapLinks, setMapLinks] = useState<MapLink[]>([]);
+  const [papers, setPapers] = useState<Paper[]>([]);
+  const [clusters, setClusters] = useState<string[]>(['All']);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const selectedNode = DEMO_MAP_NODES.find((n) => n.id === selectedNodeId);
-  const associatedPaper = DEMO_PAPERS.find((p) => p.id === selectedNode?.paperId);
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadData() {
+      setIsLoading(true);
+      try {
+        let activeId = projectId;
+        if (!activeId) {
+          activeId = await getOrCreateDemoProject();
+        }
+        const mapData = await fetchResearchMap(activeId);
+        if (isMounted) {
+          setMapNodes(mapData.nodes);
+          setMapLinks(mapData.links);
+          setPapers(mapData.papers);
+          setClusters(mapData.clusters);
+          if (mapData.nodes.length > 0) {
+            setSelectedNodeId(mapData.nodes[0].id);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load Research Map from backend:', err);
+      } finally {
+        if (isMounted) {
+          setIsLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId]);
+
+  const selectedNode = mapNodes.find((n) => n.id === selectedNodeId);
+  const associatedPaper = papers.find((p) => p.id === selectedNode?.paperId || p.id === selectedNode?.id);
 
   // Position adjustments based on view mode (Timeline organizes by year horizontally, Topics organizes by cluster)
   const getNodePos = (node: MapNode) => {
     if (viewMode === 'timeline') {
-      // Timeline layout: x mapped to year (2021-2025), y spread
-      const yearOffset = ((node.year - 2021) / 4) * 70 + 15;
+      const yearOffset = (((node.year || 2025) - 2022) / 3) * 70 + 15;
       const yOffset = (node.y % 60) + 20;
-      return { x: yearOffset, y: yOffset };
+      return { x: Math.max(10, Math.min(90, yearOffset)), y: yOffset };
     }
     return { x: node.x, y: node.y };
   };
@@ -53,7 +90,11 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
 
   const resetView = () => {
     setZoomLevel(1);
-    setSelectedNodeId(null);
+    if (mapNodes.length > 0) {
+      setSelectedNodeId(mapNodes[0].id);
+    } else {
+      setSelectedNodeId(null);
+    }
     setActiveCluster('All');
   };
 
@@ -67,6 +108,12 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-mono">
               Research Map
             </h2>
+            {isLoading && (
+              <span className="flex items-center gap-1.5 text-xs font-mono text-[#F59E0B] bg-[#F59E0B]/10 px-2 py-0.5 rounded-full border border-[#F59E0B]/30">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                <span>Loading DB Map...</span>
+              </span>
+            )}
           </div>
           <p className="font-mono text-xs text-stone-400">
             Constellation Topology — Semantic affinity & citation topology
@@ -103,9 +150,9 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
 
         {/* SVG Connections / Edges */}
         <svg className="absolute inset-0 w-full h-full pointer-events-none">
-          {DEMO_MAP_LINKS.map((link, idx) => {
-            const src = DEMO_MAP_NODES.find((n) => n.id === link.source);
-            const tgt = DEMO_MAP_NODES.find((n) => n.id === link.target);
+          {mapLinks.map((link, idx) => {
+            const src = mapNodes.find((n) => n.id === link.source);
+            const tgt = mapNodes.find((n) => n.id === link.target);
             if (!src || !tgt) return null;
 
             const p1 = getNodePos(src);
@@ -135,7 +182,7 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
         </svg>
 
         {/* Graph Nodes */}
-        {DEMO_MAP_NODES.map((node) => {
+        {mapNodes.map((node) => {
           const pos = getNodePos(node);
           const isSelected = selectedNodeId === node.id;
           const isHovered = hoveredNodeId === node.id;
@@ -160,7 +207,7 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
                     ? 'bg-[#C2410C] shadow-[0_0_12px_#C2410C]'
                     : node.color === '#4edea3'
                     ? 'bg-[#F59E0B] shadow-[0_0_12px_#F59E0B]'
-                    : node.color === '#ffb4ab'
+                    : node.color === '#F87171'
                     ? 'bg-[#F87171] shadow-[0_0_12px_#F87171]'
                     : 'bg-[#B45309] shadow-[0_0_12px_#B45309]'
                 } ${isSelected ? 'ring-4 ring-white/80 scale-125' : isHovered ? 'scale-120' : ''}`}

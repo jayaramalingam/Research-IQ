@@ -1,1 +1,1 @@
-# Schemas package
+# backend/app/schemas/__init__.py

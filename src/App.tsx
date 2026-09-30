@@ -122,6 +122,7 @@ export const App: React.FC = () => {
         <ResearchMapScreen
           onSelectPaper={handleSelectPaper}
           onNavigate={setCurrentTab}
+          projectId={activeProject?.id}
         />
       )}
 
