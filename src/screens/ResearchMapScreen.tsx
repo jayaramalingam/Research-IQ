@@ -41,11 +41,7 @@ export const ResearchMapScreen: React.FC<ResearchMapScreenProps> = ({
     async function loadData() {
       setIsLoading(true);
       try {
-        let activeId = projectId;
-        if (!activeId) {
-          activeId = await getOrCreateDemoProject();
-        }
-        const mapData = await fetchResearchMap(activeId);
+        const mapData = await fetchResearchMap(projectId);
         if (isMounted) {
           setMapNodes(mapData.nodes);
           setMapLinks(mapData.links);

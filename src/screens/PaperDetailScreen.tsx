@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft,
   Bookmark,
@@ -14,10 +14,19 @@ import {
   Quote,
   X,
   Layers,
-  Zap
+  Zap,
+  Loader2
 } from 'lucide-react';
 import { Paper, NavTab } from '../types';
-import { DEMO_PAPERS } from '../data/demoData';
+import {
+  fetchPaperAnalysis,
+  triggerPaperAnalysis,
+  PaperAnalysis,
+  fetchPaperSources,
+  BackendPaperSource,
+  fetchPaperDetails,
+  BackendSearchResultPaper
+} from '../services/api';
 
 interface PaperDetailScreenProps {
   paperId: string;
@@ -32,7 +41,8 @@ export const PaperDetailScreen: React.FC<PaperDetailScreenProps> = ({
   onNavigateToCompare,
   onNavigate
 }) => {
-  const paper = DEMO_PAPERS.find((p) => p.id === paperId) || DEMO_PAPERS[2]; // Defaults to Quantum or P01
+  const [livePaperDetails, setLivePaperDetails] = useState<BackendSearchResultPaper | null>(null);
+  
   const [activeSectionTab, setActiveSectionTab] = useState<
     'overview' | 'methodology' | 'results' | 'limitations' | 'futureWork' | 'references'
   >('overview');
@@ -40,6 +50,162 @@ export const PaperDetailScreen: React.FC<PaperDetailScreenProps> = ({
   const [evidenceDrawerOpen, setEvidenceDrawerOpen] = useState(false);
   const [selectedEvidenceType, setSelectedEvidenceType] = useState<string>('problem');
   const [pdfDownloaded, setPdfDownloaded] = useState(false);
+
+  const [analysis, setAnalysis] = useState<PaperAnalysis | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(true);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [paperSources, setPaperSources] = useState<BackendPaperSource[]>([]);
+  const [isTriggeringAI, setIsTriggeringAI] = useState(false);
+  const [aiActionMessage, setAiActionMessage] = useState<string | null>(null);
+
+  const handleTriggerAI = async (refresh: boolean = false) => {
+    setIsTriggeringAI(true);
+    setAiActionMessage(null);
+    try {
+      const res = await triggerPaperAnalysis(paperId, refresh);
+      setAnalysis(res);
+      setAiActionMessage(refresh ? 'AI Analysis refreshed successfully!' : 'AI Analysis generated successfully!');
+    } catch (err: any) {
+      setAiActionMessage(
+        err.message?.includes('OPENROUTER_API_KEY')
+          ? 'OpenRouter integration is implemented but requires OPENROUTER_API_KEY for live execution.'
+          : err.message || 'AI analysis failed.'
+      );
+    } finally {
+      setIsTriggeringAI(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadAnalysisAndDetails = async () => {
+      setAnalysisLoading(true);
+      setAnalysisError(null);
+
+      try {
+        const [analysisRes, sourcesRes, detailsRes] = await Promise.all([
+          fetchPaperAnalysis(paperId).catch(() => null),
+          fetchPaperSources(paperId).catch(() => []),
+          fetchPaperDetails(paperId).catch(() => null),
+        ]);
+
+        if (!cancelled) {
+          setAnalysis(analysisRes);
+          setPaperSources(sourcesRes);
+          setLivePaperDetails(detailsRes);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          console.error('Failed to load paper analysis or sources:', error);
+          setAnalysisError('Unable to load stored paper analysis.');
+          setAnalysis(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setAnalysisLoading(false);
+        }
+      }
+    };
+
+    loadAnalysisAndDetails();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId]);
+
+  const paper: Paper = livePaperDetails
+    ? ({
+        id: livePaperDetails.id || paperId,
+        displayId: livePaperDetails.doi || `P-${(livePaperDetails.id || paperId).substring(0, 6).toUpperCase()}`,
+        title: livePaperDetails.title,
+        authors: Array.isArray(livePaperDetails.authors)
+          ? livePaperDetails.authors
+          : [typeof livePaperDetails.authors === 'string' ? livePaperDetails.authors : 'Scholarly Researcher'],
+        year: livePaperDetails.publication_year || 2025,
+        venue: livePaperDetails.venue || 'Peer-Reviewed Publication',
+        citations: livePaperDetails.citation_count || 0,
+        abstract: livePaperDetails.abstract || 'No abstract content recorded.',
+        relevanceScore: 95,
+        isOpenAccess: livePaperDetails.is_open_access ?? false,
+        source: (livePaperDetails.source as any) || 'Semantic Scholar',
+        isVerified: true,
+        isDemoPaper: false,
+        methodology: analysis?.methodology || '',
+        dataset: analysis?.dataset || '',
+        datasetSize: '',
+        evaluationMetric: '',
+        bestResult: analysis?.results || '',
+        advantages: [],
+        limitations: analysis?.limitations ? [analysis.limitations] : [],
+        innovations: analysis?.contribution ? [analysis.contribution] : [],
+        futureWork: analysis?.future_work ? [analysis.future_work] : [],
+        cluster: 'General',
+        whyRelevant: '',
+        evidenceThreads: [],
+        fullTextSections: {
+          abstract: livePaperDetails.abstract || '',
+          introduction: '',
+          methodology: analysis?.methodology || '',
+          results: analysis?.results || '',
+          limitations: analysis?.limitations || '',
+          futureWork: analysis?.future_work || '',
+          references: []
+        },
+        interpretation: {
+          problem: analysis?.problem || '',
+          approach: analysis?.methodology || '',
+          data: analysis?.dataset || '',
+          result: analysis?.results || '',
+          limitation: analysis?.limitations || '',
+          contribution: analysis?.contribution || livePaperDetails.abstract || ''
+        }
+      } as Paper)
+    : ({
+        id: paperId,
+        displayId: `P-${paperId.substring(0, 6).toUpperCase()}`,
+        title: 'Selected Research Paper',
+        authors: ['Loading...'],
+        year: 2025,
+        venue: '',
+        citations: 0,
+        abstract: '',
+        relevanceScore: 0,
+        isOpenAccess: false,
+        source: 'Semantic Scholar',
+        isVerified: false,
+        isDemoPaper: false,
+        methodology: '',
+        dataset: '',
+        datasetSize: '',
+        evaluationMetric: '',
+        bestResult: '',
+        advantages: [],
+        limitations: [],
+        innovations: [],
+        futureWork: [],
+        cluster: 'General',
+        whyRelevant: '',
+        evidenceThreads: [],
+        fullTextSections: {
+          abstract: '',
+          introduction: '',
+          methodology: '',
+          results: '',
+          limitations: '',
+          futureWork: '',
+          references: []
+        },
+        interpretation: {
+          problem: '',
+          approach: '',
+          data: '',
+          result: '',
+          limitation: '',
+          contribution: ''
+        }
+      } as Paper);
 
   const handleDownloadPDF = () => {
     setPdfDownloaded(true);
@@ -367,6 +533,267 @@ export const PaperDetailScreen: React.FC<PaperDetailScreenProps> = ({
                 </p>
               </div>
             </div>
+          </div>
+
+          {/* Provenance & Paper Sources Card */}
+          {paperSources.length > 0 && (
+            <div className="glass-card rounded-2xl p-5 space-y-3 border border-white/10 shadow-xl">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#F59E0B]" />
+                  <h3 className="text-sm font-bold text-white font-mono uppercase tracking-wider">
+                    Provenanced Sources ({paperSources.length})
+                  </h3>
+                </div>
+                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 font-semibold">
+                  Verified Index
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {paperSources.map((src) => (
+                  <div
+                    key={src.id}
+                    className="bg-white/[0.04] p-3 rounded-xl border border-white/10 flex items-center justify-between text-xs font-mono"
+                  >
+                    <div className="space-y-0.5">
+                      <span className="font-bold text-white">{src.source_name}</span>
+                      <p className="text-[11px] text-stone-400">ID: {src.source_identifier}</p>
+                    </div>
+                    {src.source_url && (
+                      <a
+                        href={src.source_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 rounded bg-[#F59E0B]/15 text-[#FDE047] hover:bg-[#F59E0B]/30 border border-[#F59E0B]/30 flex items-center gap-1 transition-all"
+                      >
+                        <span>Source Link</span>
+                        <ExternalLink className="w-3 h-3 text-[#F59E0B]" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* AI Research Analysis Card */}
+          <div className="glass-card rounded-2xl p-5 space-y-4 border border-white/10 shadow-2xl relative">
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-white/10 pb-3 flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#F59E0B]" />
+                <h3 className="text-base font-bold text-white font-mono tracking-tight">
+                  AI Research Analysis
+                </h3>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleTriggerAI(!!analysis)}
+                  disabled={isTriggeringAI}
+                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#B45309] to-[#F59E0B] text-[#0C0B0A] font-mono text-xs font-bold hover:brightness-110 flex items-center gap-1.5 shadow-[0_0_10px_rgba(245,158,11,0.4)] disabled:opacity-50 transition-all"
+                >
+                  {isTriggeringAI ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3.5 h-3.5" />
+                  )}
+                  <span>{analysis ? 'Re-analyze with AI' : 'Analyze with AI'}</span>
+                </button>
+                {analysis ? (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold">
+                    ANALYZED
+                  </span>
+                ) : (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-white/[0.06] text-stone-400 border border-white/10">
+                    NOT ANALYZED
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Action Feedback Banner */}
+            {aiActionMessage && (
+              <div className="bg-white/[0.05] border border-white/15 p-3 rounded-xl text-xs font-mono text-stone-200 flex items-center justify-between">
+                <span>{aiActionMessage}</span>
+                <button onClick={() => setAiActionMessage(null)} className="text-stone-400 hover:text-white ml-2">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Loading State */}
+            {analysisLoading && (
+              <div className="flex items-center justify-center gap-2 py-6 text-stone-400 font-mono text-xs">
+                <Loader2 className="w-4 h-4 text-[#F59E0B] animate-spin" />
+                <span>Loading paper analysis...</span>
+              </div>
+            )}
+
+            {/* Error State */}
+            {!analysisLoading && analysisError && !analysis && (
+              <div className="bg-[#F87171]/10 border border-[#F87171]/30 p-3.5 rounded-xl space-y-1">
+                <div className="flex items-center gap-1.5 text-xs font-mono text-[#F87171] font-bold">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  <span>Analysis unavailable</span>
+                </div>
+                <p className="text-xs font-sans text-stone-300">
+                  Stored analysis could not be loaded. Click "Analyze with AI" above to generate a new analysis.
+                </p>
+              </div>
+            )}
+
+            {/* No Analysis State */}
+            {!analysisLoading && !analysis && (
+              <div className="bg-white/[0.03] border border-white/10 p-5 rounded-xl space-y-3 text-center py-6">
+                <p className="font-mono text-xs text-white font-medium">
+                  Paper has not been analyzed with AI yet.
+                </p>
+                <p className="font-sans text-[11px] text-stone-400 max-w-sm mx-auto">
+                  Click the button above to run OpenRouter AI analysis on this paper's title, abstract, and metadata.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleTriggerAI(false)}
+                  disabled={isTriggeringAI}
+                  className="px-4 py-2 rounded-xl bg-[#F59E0B] text-[#0C0B0A] font-mono text-xs font-bold hover:brightness-110 inline-flex items-center gap-1.5 shadow-[0_0_12px_rgba(245,158,11,0.4)]"
+                >
+                  {isTriggeringAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>Analyze with AI</span>
+                </button>
+              </div>
+            )}
+
+            {/* Analysis Content */}
+            {!analysisLoading && analysis && (
+              <div className="space-y-3">
+                {/* Summary (Full Width) */}
+                {analysis.summary && (
+                  <div className="bg-white/[0.05] p-3.5 rounded-xl space-y-1 border-l-2 border-[#F59E0B]">
+                    <span className="font-mono text-[11px] font-bold text-[#F59E0B] uppercase tracking-wider block">
+                      SUMMARY
+                    </span>
+                    <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                      {analysis.summary}
+                    </p>
+                  </div>
+                )}
+
+                {/* Problem & Methodology (2 Columns) */}
+                {(analysis.problem || analysis.methodology) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.problem && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#C2410C]">
+                        <span className="font-mono text-[10px] font-bold text-[#C2410C] uppercase tracking-wider block">
+                          RESEARCH PROBLEM
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.problem}
+                        </p>
+                      </div>
+                    )}
+                    {analysis.methodology && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#F59E0B]">
+                        <span className="font-mono text-[10px] font-bold text-[#F59E0B] uppercase tracking-wider block">
+                          METHODOLOGY
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.methodology}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Dataset & Results (2 Columns) */}
+                {(analysis.dataset || analysis.results) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.dataset && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#B45309]">
+                        <span className="font-mono text-[10px] font-bold text-[#FDE047] uppercase tracking-wider block">
+                          DATASET
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.dataset}
+                        </p>
+                      </div>
+                    )}
+                    {analysis.results && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#4edea3]">
+                        <span className="font-mono text-[10px] font-bold text-[#4edea3] uppercase tracking-wider block">
+                          RESULTS
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.results}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Limitations (Full Width) */}
+                {analysis.limitations && (
+                  <div className="bg-white/[0.05] p-3.5 rounded-xl space-y-1 border-l-2 border-[#F87171]">
+                    <span className="font-mono text-[11px] font-bold text-[#F87171] uppercase tracking-wider block">
+                      LIMITATIONS
+                    </span>
+                    <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                      {analysis.limitations}
+                    </p>
+                  </div>
+                )}
+
+                {/* Contribution & Future Work (2 Columns) */}
+                {(analysis.contribution || analysis.future_work) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.contribution && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#F59E0B]">
+                        <span className="font-mono text-[10px] font-bold text-[#F59E0B] uppercase tracking-wider block">
+                          CONTRIBUTION
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.contribution}
+                        </p>
+                      </div>
+                    )}
+                    {analysis.future_work && (
+                      <div className="bg-white/[0.05] p-3 rounded-xl space-y-1 border-l-2 border-[#4cd7f6]">
+                        <span className="font-mono text-[10px] font-bold text-[#4cd7f6] uppercase tracking-wider block">
+                          FUTURE WORK
+                        </span>
+                        <p className="text-xs font-sans text-stone-200 leading-relaxed">
+                          {analysis.future_work}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Metadata Footer: AI Provider, Model, Confidence */}
+                <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 font-mono text-[11px] text-stone-400">
+                  {analysis.ai_model && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-stone-400">AI Provider:</span>
+                      <span className="text-[#FDE047] font-semibold">OpenRouter</span>
+                      <span className="text-stone-600">•</span>
+                      <span className="text-stone-400">Model:</span>
+                      <span className="text-white font-medium">{analysis.ai_model}</span>
+                    </div>
+                  )}
+                  {analysis.confidence !== null && analysis.confidence !== undefined && (
+                    <div>
+                      Confidence: <span className="text-[#F59E0B] font-bold">{Math.round(analysis.confidence * 100)}%</span>
+                    </div>
+                  )}
+                  {analysis.analyzed_at && (
+                    <div>
+                      Analyzed: <span className="text-stone-300">{new Date(analysis.analyzed_at).toLocaleDateString()}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

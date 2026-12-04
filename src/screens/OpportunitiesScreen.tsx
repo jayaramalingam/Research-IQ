@@ -1,28 +1,73 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Lightbulb,
   Sparkles,
-  ArrowRight,
-  TrendingUp,
   FlaskConical,
-  Zap,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
   Target,
-  CheckCircle2
+  ChevronRight
 } from 'lucide-react';
-import { ResearchOpportunity, NavTab } from '../types';
-import { DEMO_OPPORTUNITIES } from '../data/demoData';
+import { NavTab } from '../types';
+import { fetchProjectInsights, triggerAISynthesis, BackendInsight } from '../services/api';
 
 interface OpportunitiesScreenProps {
   onNavigate: (tab: NavTab) => void;
   onSelectPaper: (paperId: string) => void;
+  projectId?: string;
 }
 
 export const OpportunitiesScreen: React.FC<OpportunitiesScreenProps> = ({
   onNavigate,
-  onSelectPaper
+  onSelectPaper,
+  projectId
 }) => {
-  const [selectedOppId, setSelectedOppId] = useState<string>(DEMO_OPPORTUNITIES[0].id);
-  const selectedOpp = DEMO_OPPORTUNITIES.find((o) => o.id === selectedOppId) || DEMO_OPPORTUNITIES[0];
+  const [opportunities, setOpportunities] = useState<BackendInsight[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSynthesizing, setIsSynthesizing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [synthMessage, setSynthMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    async function load() {
+      setIsLoading(true);
+      setError(null);
+      try {
+        const data = await fetchProjectInsights(projectId, 'opportunity');
+        if (mounted) {
+          setOpportunities(data);
+          if (data.length > 0) setSelectedId(data[0].id);
+        }
+      } catch (err: any) {
+        if (mounted) setError(err.message || 'Failed to load opportunities');
+      } finally {
+        if (mounted) setIsLoading(false);
+      }
+    }
+    load();
+    return () => { mounted = false; };
+  }, [projectId]);
+
+  const handleSynthesize = async () => {
+    setIsSynthesizing(true);
+    setSynthMessage(null);
+    try {
+      const res = await triggerAISynthesis(projectId);
+      setSynthMessage(`Synthesis complete: ${res.insights_created} new insights, ${res.relationships_created} relationships.`);
+      const updated = await fetchProjectInsights(projectId, 'opportunity');
+      setOpportunities(updated);
+      if (updated.length > 0) setSelectedId(updated[0].id);
+    } catch (err: any) {
+      setSynthMessage(err.message || 'AI Synthesis failed.');
+    } finally {
+      setIsSynthesizing(false);
+    }
+  };
+
+  const selectedOpp = opportunities.find(o => o.id === selectedId) || null;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300 pb-20">
@@ -36,153 +81,172 @@ export const OpportunitiesScreen: React.FC<OpportunitiesScreenProps> = ({
             Research Opportunity Matrix
           </h2>
           <p className="text-xs sm:text-sm text-stone-400">
-            Cross-referencing missing methodological intersections, high-impact voids, and feasibility scores.
+            High-impact voids, unexplored intersections, and AI-identified research directions.
           </p>
         </div>
 
-        <button
-          onClick={() => onNavigate('test-idea')}
-          className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#B45309] to-[#F59E0B] hover:brightness-110 text-[#0C0B0A] font-mono text-xs font-bold flex items-center gap-1.5 shadow-[0_0_12px_rgba(245,158,11,0.4)] transition-all"
-        >
-          <FlaskConical className="w-3.5 h-3.5" />
-          <span>Test Your Own Hypothesis</span>
-        </button>
-      </div>
-
-      {/* Signature 2D Opportunity Matrix */}
-      <div className="glass-card p-6 rounded-2xl border-[1.5px] border-white/[0.14] space-y-4 shadow-2xl">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="font-mono text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#F59E0B]" /> 2D Opportunity Landscape
-            </h3>
-            <p className="text-xs text-stone-400">
-              X-axis: Literature Coverage (Saturation) · Y-axis: Opportunity Potential (Impact)
-            </p>
-          </div>
-          <span className="font-mono text-xs text-[#F59E0B]">Click bubble to inspect hypothesis</span>
-        </div>
-
-        {/* 2D Chart Canvas with Quadrants */}
-        <div className="relative h-80 w-full bg-[#0C0B0A]/90 rounded-xl border border-white/10 overflow-hidden p-6">
-          {/* Quadrant Dividers */}
-          <div className="absolute top-1/2 left-0 w-full h-[1px] bg-white/10" />
-          <div className="absolute top-0 left-1/2 w-[1px] h-full bg-white/10" />
-
-          {/* Quadrant Labels */}
-          <span className="absolute top-3 left-4 font-mono text-[10px] text-[#F59E0B] uppercase tracking-widest font-bold">
-            ★ High Opportunity / Low Coverage (Underexplored Frontier)
-          </span>
-          <span className="absolute top-3 right-4 font-mono text-[10px] text-[#C2410C] uppercase tracking-widest font-bold">
-            Emerging & Accelerating
-          </span>
-          <span className="absolute bottom-3 left-4 font-mono text-[10px] text-stone-500 uppercase tracking-widest font-bold">
-            Niche / Unproven
-          </span>
-          <span className="absolute bottom-3 right-4 font-mono text-[10px] text-stone-500 uppercase tracking-widest font-bold">
-            Established & Saturated
-          </span>
-
-          {/* Opportunity Bubbles */}
-          {DEMO_OPPORTUNITIES.map((opp) => {
-            const isSelected = selectedOppId === opp.id;
-            return (
-              <div
-                key={opp.id}
-                onClick={() => setSelectedOppId(opp.id)}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 flex items-center gap-2 cursor-pointer transition-all duration-200 z-10 group ${
-                  isSelected ? 'scale-110' : 'hover:scale-105'
-                }`}
-                style={{
-                  left: `${opp.coverageScore}%`,
-                  top: `${100 - opp.opportunityScore}%`
-                }}
-              >
-                <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center font-mono text-[10px] font-bold transition-all ${
-                    opp.potentialImpact === 'Transformative'
-                      ? 'bg-[#F59E0B] text-[#0C0B0A] shadow-[0_0_14px_#F59E0B]'
-                      : 'bg-[#C2410C] text-white shadow-[0_0_14px_#C2410C]'
-                  } ${isSelected ? 'ring-4 ring-white' : ''}`}
-                >
-                  #{opp.number}
-                </div>
-
-                <span className="font-mono text-[11px] px-2 py-0.5 rounded-lg bg-[#0C0B0A]/90 text-white border border-white/15 group-hover:border-[#F59E0B] whitespace-nowrap shadow-md">
-                  {opp.title.slice(0, 24)}...
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Selected Opportunity Deep Dive & Missing Combination Details */}
-      <div className="glass-card p-6 sm:p-7 rounded-2xl space-y-5 border-l-4 border-l-[#F59E0B] border-y border-r border-white/[0.14] shadow-2xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-sm font-bold text-[#F59E0B] uppercase tracking-wider">
-              OPPORTUNITY #{selectedOpp.number} • {selectedOpp.difficulty} DIFFICULTY
-            </span>
-            <span className="px-2.5 py-0.5 rounded-md text-[10px] font-mono bg-[#F59E0B]/20 text-[#FDE047] border border-[#F59E0B]/30 font-bold">
-              Potential: {selectedOpp.potentialImpact}
-            </span>
-          </div>
-
-          <span className="font-mono text-xs text-stone-400">
-            Quadrant: <strong className="text-[#F59E0B]">{selectedOpp.quadrant}</strong>
-          </span>
-        </div>
-
-        <h3 className="text-xl sm:text-2xl font-bold text-white">
-          {selectedOpp.title}
-        </h3>
-
-        {/* Missing Combination Formula Box */}
-        <div className="bg-white/[0.04] p-4 rounded-xl border border-white/10 space-y-1.5 font-mono text-xs">
-          <span className="text-[#F59E0B] font-bold uppercase tracking-wider">
-            Unexplored Methodological Intersections:
-          </span>
-          <div className="flex flex-wrap gap-2 pt-1">
-            {selectedOpp.missingCombination.map((comb, idx) => (
-              <span key={idx} className="px-3 py-1 rounded-lg bg-[#F59E0B]/15 text-[#FDE047] border border-[#F59E0B]/30">
-                + {comb}
-              </span>
-            ))}
-          </div>
-        </div>
-
-        {/* Why it emerged */}
-        <div className="space-y-1">
-          <span className="font-mono text-xs text-stone-400 uppercase tracking-wider font-bold">
-            Root Literature Catalyst:
-          </span>
-          <p className="text-xs sm:text-sm font-sans text-stone-200 leading-relaxed">
-            {selectedOpp.whyItEmerged}
-          </p>
-        </div>
-
-        {/* Research Direction */}
-        <div className="space-y-1.5 pt-1">
-          <span className="font-mono text-xs text-[#F59E0B] font-bold uppercase tracking-wider">
-            Draft Experimental Research Direction:
-          </span>
-          <p className="text-xs sm:text-sm font-sans text-stone-200 leading-relaxed">
-            {selectedOpp.researchDirection}
-          </p>
-        </div>
-
-        {/* Action to Test This Idea */}
-        <div className="pt-2 flex justify-end">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={handleSynthesize}
+            disabled={isSynthesizing}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#B45309] to-[#F59E0B] hover:brightness-110 text-[#0C0B0A] font-mono text-xs font-bold flex items-center gap-1.5 shadow-[0_0_12px_rgba(245,158,11,0.4)] transition-all disabled:opacity-50"
+          >
+            {isSynthesizing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>Run AI Synthesis</span>
+          </button>
           <button
             onClick={() => onNavigate('test-idea')}
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#B45309] to-[#F59E0B] hover:brightness-110 text-[#0C0B0A] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_16px_rgba(245,158,11,0.4)] transition-all active:scale-95"
+            className="px-4 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 hover:border-[#F59E0B] text-xs font-mono text-white flex items-center gap-1.5 transition-all"
           >
-            <FlaskConical className="w-4 h-4" />
-            <span>Load into Hypothesis Tester</span>
+            <FlaskConical className="w-3.5 h-3.5 text-[#F59E0B]" />
+            <span>Test Hypothesis</span>
           </button>
         </div>
       </div>
+
+      {/* Synth message */}
+      {synthMessage && (
+        <div className="glass-card p-3 rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 text-xs font-mono text-[#FDE047] flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-[#F59E0B] shrink-0" />
+          <span>{synthMessage}</span>
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div className="glass-card p-3.5 rounded-xl border border-[#F87171]/40 flex items-center gap-2.5 text-xs text-[#F87171] bg-[#F87171]/10">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="glass-card p-12 text-center font-mono text-xs flex flex-col items-center gap-3 text-stone-400">
+          <Loader2 className="w-6 h-6 text-[#F59E0B] animate-spin" />
+          <span>Loading opportunities from database...</span>
+        </div>
+      ) : opportunities.length === 0 ? (
+        /* Empty state */
+        <div className="glass-card p-12 rounded-2xl border-[1.5px] border-white/[0.14] text-center space-y-4">
+          <Target className="w-10 h-10 text-[#F59E0B] mx-auto opacity-40" />
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-white font-mono">No opportunities identified yet</h3>
+            <p className="text-xs text-stone-400 font-sans max-w-md mx-auto">
+              Run <strong className="text-[#F59E0B]">AI Synthesis</strong> to automatically identify research
+              opportunities from your project's papers. The AI will analyze gaps, methodological intersections,
+              and high-impact voids across the corpus.
+            </p>
+          </div>
+          <button
+            onClick={handleSynthesize}
+            disabled={isSynthesizing}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#B45309] to-[#F59E0B] hover:brightness-110 text-[#0C0B0A] font-mono text-xs font-bold shadow-[0_0_12px_rgba(245,158,11,0.4)] transition-all disabled:opacity-50"
+          >
+            {isSynthesizing ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+            <span>{isSynthesizing ? 'Synthesizing...' : 'Run AI Synthesis'}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Left: Opportunity List */}
+          <div className="lg:col-span-5 space-y-3">
+            {opportunities.map((opp, idx) => {
+              const isSelected = selectedId === opp.id;
+              return (
+                <div
+                  key={opp.id}
+                  onClick={() => setSelectedId(opp.id)}
+                  className={`glass-card p-4 sm:p-5 rounded-2xl cursor-pointer transition-all duration-200 space-y-2 border-[1.5px] ${
+                    isSelected
+                      ? 'border-[#F59E0B] bg-white/[0.12] shadow-[0_0_24px_rgba(245,158,11,0.3)]'
+                      : 'border-white/[0.15] hover:border-white/30'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs font-bold text-[#F59E0B] uppercase tracking-wider">
+                      Opportunity #{idx + 1}
+                    </span>
+                    {opp.confidence !== null && opp.confidence !== undefined && (
+                      <span className="font-mono text-[11px] text-stone-400">
+                        {Math.round(opp.confidence * 100)}% confidence
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-sm font-bold text-white leading-snug">{opp.title}</h3>
+                  {opp.description && (
+                    <p className="text-xs text-stone-400 line-clamp-2">{opp.description}</p>
+                  )}
+                  <div className="flex items-center justify-end pt-1 text-xs font-mono text-[#F59E0B]">
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Right: Detail Panel */}
+          <div className="lg:col-span-7">
+            {selectedOpp ? (
+              <div className="glass-card p-6 sm:p-7 rounded-2xl space-y-5 border-l-4 border-l-[#F59E0B] border-y border-r border-white/[0.14] shadow-2xl sticky top-20">
+                <div className="flex items-center justify-between border-b border-white/10 pb-3">
+                  <span className="font-mono text-sm font-bold text-[#F59E0B] uppercase tracking-wider">
+                    Research Opportunity
+                  </span>
+                  {selectedOpp.confidence !== null && selectedOpp.confidence !== undefined && (
+                    <span className="px-2.5 py-0.5 rounded-md text-[10px] font-mono bg-[#F59E0B]/20 text-[#FDE047] border border-[#F59E0B]/30 font-bold">
+                      {Math.round(selectedOpp.confidence * 100)}% confidence
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="text-xl sm:text-2xl font-bold text-white">
+                  {selectedOpp.title}
+                </h3>
+
+                {selectedOpp.description && (
+                  <div className="space-y-1">
+                    <span className="font-mono text-xs text-stone-400 uppercase tracking-wider font-bold">
+                      Analysis
+                    </span>
+                    <p className="text-xs sm:text-sm font-sans text-stone-200 leading-relaxed">
+                      {selectedOpp.description}
+                    </p>
+                  </div>
+                )}
+
+                {selectedOpp.evidence && (
+                  <div className="bg-white/[0.04] p-4 rounded-xl border border-white/10 space-y-1.5 font-mono text-xs">
+                    <span className="text-[#F59E0B] font-bold uppercase tracking-wider">
+                      Evidence & Grounding:
+                    </span>
+                    <p className="text-stone-200 leading-relaxed font-sans">
+                      {selectedOpp.evidence}
+                    </p>
+                  </div>
+                )}
+
+                <div className="text-xs font-mono text-stone-500 pt-1 border-t border-white/5">
+                  Extracted {new Date(selectedOpp.created_at).toLocaleDateString()}
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    onClick={() => onNavigate('test-idea')}
+                    className="px-6 py-3 rounded-xl bg-gradient-to-r from-[#B45309] to-[#F59E0B] hover:brightness-110 text-[#0C0B0A] font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-[0_0_16px_rgba(245,158,11,0.4)] transition-all active:scale-95"
+                  >
+                    <FlaskConical className="w-4 h-4" />
+                    <span>Test This Hypothesis</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="glass-card p-8 text-center text-stone-400 font-mono text-xs">
+                Select an opportunity to inspect details.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

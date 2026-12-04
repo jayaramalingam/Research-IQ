@@ -1,19 +1,51 @@
+import json
 import uuid
+from unittest.mock import patch
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.services.ai_service import ai_service
 
 
 client = TestClient(app)
 
 
-def create_test_paper():
+@pytest.fixture(autouse=True)
+def mock_ai_service_chat():
+    def mock_chat(system_prompt: str, user_prompt: str, model=None) -> str:
+        if "waste sorting" in user_prompt.lower():
+            summary = "This paper studies computer vision for waste sorting."
+            problem = "Manual waste classification is slow."
+        else:
+            summary = "Test summary"
+            problem = "Test problem"
+
+        return json.dumps({
+            "summary": summary,
+            "research_problem": problem,
+            "methodology": "Deep learning image classification.",
+            "dataset": "Industrial waste image dataset.",
+            "results": "Improved classification accuracy.",
+            "limitations": "Limited dataset diversity.",
+            "contribution": "A lightweight classification approach.",
+            "future_work": "Expand the dataset and test on edge devices.",
+            "research_area": "Computer Vision",
+            "keywords": ["waste", "sorting"],
+            "research_gap": "Lacks real-world validation",
+            "confidence": 0.90,
+        })
+    with patch.object(ai_service, "_chat", side_effect=mock_chat):
+        yield
+
+
+def create_test_paper(abstract="A test paper for paper intelligence."):
     response = client.post(
         "/api/papers",
         json={
             "title": f"Paper Analysis Test {uuid.uuid4()}",
-            "abstract": "A test paper for paper intelligence.",
+            "abstract": abstract,
             "publication_year": 2025,
         },
     )
@@ -22,7 +54,7 @@ def create_test_paper():
 
 
 def test_create_paper_analysis():
-    paper_id = create_test_paper()
+    paper_id = create_test_paper(abstract="This paper studies computer vision for waste sorting.")
 
     response = client.post(
         f"/api/papers/{paper_id}/analysis",

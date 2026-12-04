@@ -10,9 +10,10 @@ DATABASE_URL = os.getenv(
     "postgresql+psycopg://postgres:YOUR_PASSWORD@localhost:5432/researchiq"
 )
 
-# Use standard postgresql+psycopg connection string.
+# Use standard postgresql+psycopg connection string (or sqlite with check_same_thread=False for local runs).
 # Autocommit and autoflush are configured as recommended for standard session lifecycles.
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, pool_pre_ping=True, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, expire_on_commit=False)
 
 def get_db():

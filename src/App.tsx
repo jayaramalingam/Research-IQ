@@ -17,6 +17,7 @@ import { TestIdeaScreen } from './screens/TestIdeaScreen';
 import { LiteratureReviewScreen } from './screens/LiteratureReviewScreen';
 import { ReportsScreen } from './screens/ReportsScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { fetchProjects } from './services/api';
 import { SearchComposerModal } from './components/common/SearchComposerModal';
 import { AIEngineModal } from './components/common/AIEngineModal';
 
@@ -25,7 +26,7 @@ export const App: React.FC = () => {
   const [activeProject, setActiveProject] = useState<ResearchProject>(DEMO_PROJECTS[0]);
   const [projects, setProjects] = useState<ResearchProject[]>(DEMO_PROJECTS);
   const [selectedPaperId, setSelectedPaperId] = useState<string>('paper-01');
-  const [comparePaperIds, setComparePaperIds] = useState<string[]>(['paper-01', 'paper-04', 'paper-06']);
+  const [comparePaperIds, setComparePaperIds] = useState<string[]>([]);
   const [currentQuery, setCurrentQuery] = useState<string>(
     'AI-based industrial waste classification and autonomous sorting methodologies'
   );
@@ -33,6 +34,36 @@ export const App: React.FC = () => {
   // Modals
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [aiEngineModalOpen, setAiEngineModalOpen] = useState(false);
+
+  React.useEffect(() => {
+    async function loadBackendProjects() {
+      try {
+        const backendProjs = await fetchProjects();
+        if (backendProjs && Array.isArray(backendProjs) && backendProjs.length > 0) {
+          const mapped: ResearchProject[] = backendProjs.map((bp: any) => ({
+            id: bp.id,
+            title: bp.title,
+            query: bp.research_question || bp.title,
+            depth: 'deep' as const,
+            papersCount: bp.papers_count || 5,
+            lastActive: bp.updated_at ? bp.updated_at.substring(0, 10) : '2026-09-30',
+            sources: ['Semantic Scholar'],
+            status: 'Active' as const,
+          }));
+
+          setProjects(mapped);
+          // Default to the main populated project if found, else first project
+          const mainProj = mapped.find(p => p.title.toLowerCase().includes('vision')) || mapped[0];
+          setActiveProject(mainProj);
+          if (mainProj.query) setCurrentQuery(mainProj.query);
+        }
+      } catch (err) {
+        console.warn('Could not fetch backend projects:', err);
+      }
+    }
+
+    loadBackendProjects();
+  }, []);
 
   // Handler for starting a new search
   const handleStartSearch = (query: string) => {
@@ -82,6 +113,7 @@ export const App: React.FC = () => {
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
           activeProject={activeProject}
+          projects={projects}
           onSelectProject={handleSelectProject}
         />
       )}
@@ -98,6 +130,8 @@ export const App: React.FC = () => {
           onSelectPaper={handleSelectPaper}
           onNavigateToCompare={handleNavigateToCompare}
           onNavigate={setCurrentTab}
+          projectId={activeProject?.id}
+          initialQuery={currentQuery}
         />
       )}
 
@@ -115,6 +149,7 @@ export const App: React.FC = () => {
           initialSelectedIds={comparePaperIds}
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -130,6 +165,7 @@ export const App: React.FC = () => {
         <TrendsScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -137,6 +173,7 @@ export const App: React.FC = () => {
         <GapsScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -144,6 +181,7 @@ export const App: React.FC = () => {
         <InnovationsScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -151,6 +189,7 @@ export const App: React.FC = () => {
         <ContradictionsScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -158,6 +197,7 @@ export const App: React.FC = () => {
         <OpportunitiesScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -172,6 +212,7 @@ export const App: React.FC = () => {
         <LiteratureReviewScreen
           onNavigate={setCurrentTab}
           onSelectPaper={handleSelectPaper}
+          projectId={activeProject?.id}
         />
       )}
 
@@ -179,6 +220,7 @@ export const App: React.FC = () => {
         <ReportsScreen
           onNavigate={setCurrentTab}
           onOpenReport={handleOpenSavedReport}
+          projectId={activeProject?.id}
         />
       )}
 

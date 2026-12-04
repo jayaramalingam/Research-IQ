@@ -8,7 +8,10 @@ from app.database.session import get_db
 from app.models.research_project import ResearchProject
 from app.models.paper import Paper
 from app.models.project_paper import ProjectPaper
+from app.models.paper_analysis import PaperAnalysis
+from app.models.paper_source import PaperSource
 from app.models.paper_relationship import PaperRelationship, RelationshipType
+from app.models.research_insight import ResearchInsight, InsightType
 from app.schemas.project import ProjectCreate, ProjectResponse
 from app.schemas.paper import PaperResponse, ProjectPaperAttach, ProjectPaperResponse
 
@@ -257,6 +260,23 @@ def seed_demo_data(project_id: UUID, db: Session = Depends(get_db)):
             )
             db.add(pp)
 
+        # Seed PaperSource for provenance tracking if not present
+        existing_src = db.scalars(
+            select(PaperSource).where(
+                PaperSource.paper_id == paper.id,
+                PaperSource.source_name == "Semantic Scholar",
+            )
+        ).first()
+
+        if not existing_src:
+            src = PaperSource(
+                paper_id=paper.id,
+                source_name="Semantic Scholar",
+                source_identifier=paper_info.get("doi") or f"S2-{str(paper.id)[:8]}",
+                source_url=f"https://doi.org/{paper_info.get('doi')}" if paper_info.get("doi") else "https://semanticscholar.org",
+            )
+            db.add(src)
+
     db.flush()
 
     # Define relationships between paper indexes (0-indexed)
@@ -291,6 +311,151 @@ def seed_demo_data(project_id: UUID, db: Session = Depends(get_db)):
             )
             db.add(rel)
 
+    # Deterministic Demo Insights & Gaps
+    DEMO_INSIGHTS_DATA = [
+        {
+            "type": InsightType.gap,
+            "title": "Limited Fine-Grained Material Distinctions Under High-Speed Conveyor Belt Occlusions",
+            "description": "Current vision models struggle with severe occlusions and dirty/crushed items at conveyer speeds >2.5m/s without active optical sensor triangulation.",
+            "evidence": "Extracted from stated limitations across Computer Vision and Transformer-Based Waste Sorting benchmark evaluations.",
+            "confidence": 0.92,
+        },
+        {
+            "type": InsightType.gap,
+            "title": "Edge Deployment Quantization Degrades Low-Contrast E-Waste Recognition",
+            "description": "Quantizing deep models for edge inference on low-power microcontrollers causes an 18% accuracy drop on unlabelled mixed material fractions.",
+            "evidence": "Observed in Edge AI for Industrial Waste Detection and Lightweight Object Detection ablation studies.",
+            "confidence": 0.88,
+        },
+        {
+            "type": InsightType.innovation,
+            "title": "Self-Supervised Representation Distillation for Unlabelled Recyclable Streams",
+            "description": "Contrastive learning models pre-trained on unlabelled material streams reduce the downstream manual annotation burden by over 80%.",
+            "evidence": "Verified in Self-Supervised Learning for Waste Recognition benchmarks.",
+            "confidence": 0.95,
+        },
+        {
+            "type": InsightType.contradiction,
+            "title": "Fully Supervised ViT vs Lightweight CNNs in Latency-Critical Industrial Environments",
+            "description": "Vision Transformers achieve superior feature discrimination but exceed edge latency budgets compared to quantized YOLO networks.",
+            "evidence": "Comparative inference latency analysis between Transformer-Based Waste Sorting and Lightweight Object Detection.",
+            "confidence": 0.85,
+        },
+        {
+            "type": InsightType.opportunity,
+            "title": "Hybrid Edge-Cloud Pipeline with Active Optical Pre-filtering",
+            "description": "Combining lightweight edge YOLO filtering with cloud-assisted self-supervised transformer verification for anomalous material classification.",
+            "evidence": "Synergy between Edge AI deployment and self-supervised feature embeddings.",
+            "confidence": 0.90,
+        },
+    ]
+
+    for insight_data in DEMO_INSIGHTS_DATA:
+        existing_insight = db.scalars(
+            select(ResearchInsight).where(
+                ResearchInsight.project_id == project_id,
+                ResearchInsight.title == insight_data["title"],
+            )
+        ).first()
+
+        if not existing_insight:
+            insight = ResearchInsight(
+                project_id=project_id,
+                type=insight_data["type"],
+                title=insight_data["title"],
+                description=insight_data["description"],
+                evidence=insight_data["evidence"],
+                confidence=insight_data["confidence"],
+            )
+            db.add(insight)
+
+    # Demo Paper Analyses
+    DEMO_ANALYSES_DATA = [
+        {
+            "summary": "Systematic benchmarking of deep CNN and ViT models on multi-class municipal recyclable waste datasets.",
+            "problem": "High misclassification rates on distorted, soiled, and overlapping recyclable materials on high-speed lines.",
+            "methodology": "Ensemble deep residual networks with custom data augmentation tailored to deformation artifacts.",
+            "dataset": "Municipal Solid Waste Benchmark (MSW-50K)",
+            "results": "Achieved 94.6% classification accuracy at 30 FPS inference.",
+            "limitations": "Performance degrades on heavy surface occlusions and non-rigid plastic deformation.",
+            "contribution": "Standardized benchmark and baseline open dataset for waste sorting AI.",
+            "future_work": "Exploration of active hyperspectral lighting and multi-modal sensory fusion.",
+            "ai_model": "ResNet-50 / YOLOv8",
+            "confidence": 0.94,
+        },
+        {
+            "summary": "Vision Transformer architecture applied to fine-grained recyclable material identification.",
+            "problem": "Subtle visual differences between PET, HDPE, and PP polymer types undetectable by standard CNNs.",
+            "methodology": "Spatial-spectral self-attention transformer trained with patch-level tokenization.",
+            "dataset": "PolymerVision-10K Dataset",
+            "results": "97.2% top-1 accuracy across 12 polymer categories.",
+            "limitations": "Requires high GPU memory; latency too high for sub-50ms embedded sorting actuators.",
+            "contribution": "Novel patch attention mechanism specifically isolating specular reflection patterns.",
+            "future_work": "Knowledge distillation into edge-friendly student networks.",
+            "ai_model": "ViT-B/16",
+            "confidence": 0.96,
+        },
+        {
+            "summary": "Quantized deep neural networks optimized for low-power edge microcontrollers in recycling plants.",
+            "problem": "Cloud inference round-trip latency exceeds 150ms, violating pneumatic ejection timing constraints.",
+            "methodology": "INT8 post-training quantization and structural pruning applied to lightweight backbones.",
+            "dataset": "EdgeWaste Micro Dataset (15K frames)",
+            "results": "Sub-35ms inference latency on ARM Cortex-M7 with 91.4% mAP.",
+            "limitations": "Minor degradation in low-light ambient conditions.",
+            "contribution": "First fully embedded sorting controller running under 5W power envelope.",
+            "future_work": "Solar energy harvesting integration and neuromorphic event-based sensing.",
+            "ai_model": "MobileNetV3-Quantized",
+            "confidence": 0.91,
+        },
+        {
+            "summary": "Modified YOLO architecture designed for ultra-high throughput continuous conveyor object detection.",
+            "problem": "High conveyor speeds (>3.5 m/s) cause motion blur and dropped frame detections in conventional models.",
+            "methodology": "Decoupled lightweight detection head with bidirectional feature pyramid networks.",
+            "dataset": "HighSpeed-Recycle-2025",
+            "results": "120 FPS throughput with 88.9% mAP@0.5.",
+            "limitations": "Higher false positive rate on overlapping transparent plastic films.",
+            "contribution": "Real-time edge detector maintaining 90%+ precision under extreme conveyor velocities.",
+            "future_work": "Integration with pneumatic delta robot control loop.",
+            "ai_model": "YOLO-Nano-Custom",
+            "confidence": 0.89,
+        },
+        {
+            "summary": "Contrastive representation learning using unlabelled waste footage to drastically minimize manual annotation.",
+            "problem": "Annotating hundreds of thousands of waste images across regional waste streams is prohibitively expensive.",
+            "methodology": "Momentum contrast with domain-specific color jitter and geometric invariant pretext tasks.",
+            "dataset": "Unlabelled Stream-100K + 2K labelled fine-tuning",
+            "results": "Achieved 93.1% accuracy using only 20% of labelled training data.",
+            "limitations": "Pre-training phase requires substantial multi-GPU compute resources.",
+            "contribution": "Demonstrates practical transfer learning for zero-shot domain adaptation across facilities.",
+            "future_work": "Semi-supervised active learning loops integrated into live sorting facilities.",
+            "ai_model": "SimCLR-v2",
+            "confidence": 0.93,
+        },
+    ]
+
+    for idx, analysis_payload in enumerate(DEMO_ANALYSES_DATA):
+        if idx < len(created_papers):
+            paper_obj = created_papers[idx][0]
+            existing_analysis = db.scalars(
+                select(PaperAnalysis).where(PaperAnalysis.paper_id == paper_obj.id)
+            ).first()
+
+            if not existing_analysis:
+                analysis = PaperAnalysis(
+                    paper_id=paper_obj.id,
+                    summary=analysis_payload["summary"],
+                    problem=analysis_payload["problem"],
+                    methodology=analysis_payload["methodology"],
+                    dataset=analysis_payload["dataset"],
+                    results=analysis_payload["results"],
+                    limitations=analysis_payload["limitations"],
+                    contribution=analysis_payload["contribution"],
+                    future_work=analysis_payload["future_work"],
+                    ai_model=analysis_payload["ai_model"],
+                    confidence=analysis_payload["confidence"],
+                )
+                db.add(analysis)
+
     db.commit()
 
     return {
@@ -298,4 +463,7 @@ def seed_demo_data(project_id: UUID, db: Session = Depends(get_db)):
         "project_id": str(project_id),
         "papers_count": len(created_papers),
         "relationships_count": len(RELATIONSHIPS_DATA),
+        "insights_count": len(DEMO_INSIGHTS_DATA),
+        "analyses_count": len(DEMO_ANALYSES_DATA),
     }
+

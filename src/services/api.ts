@@ -55,6 +55,187 @@ export interface BackendProjectPaper {
   paper?: BackendPaper;
 }
 
+export interface PaperAnalysis {
+  id: string;
+  paper_id: string;
+  summary?: string | null;
+  problem?: string | null;
+  methodology?: string | null;
+  dataset?: string | null;
+  results?: string | null;
+  limitations?: string | null;
+  contribution?: string | null;
+  future_work?: string | null;
+  ai_model?: string | null;
+  confidence?: number | null;
+  analyzed_at: string;
+}
+
+export interface BackendInsight {
+  id: string;
+  project_id: string;
+  type: 'similarity' | 'difference' | 'trend' | 'gap' | 'innovation' | 'contradiction' | 'opportunity' | 'future_scope';
+  title: string;
+  description?: string | null;
+  evidence?: string | null;
+  confidence?: number | null;
+  created_at: string;
+}
+
+export interface BackendDashboardData {
+  project_id: string;
+  project_summary: {
+    id: string;
+    title: string;
+    research_question?: string | null;
+    description?: string | null;
+    status: string;
+    created_at: string;
+    updated_at: string;
+    papers_count: number;
+    insights_count: number;
+    relationships_count: number;
+  };
+  global_overview: {
+    total_projects: number;
+    total_papers: number;
+    total_analyses: number;
+    total_insights: number;
+    total_relationships: number;
+  };
+  paper_analysis: {
+    total_papers: number;
+    analyzed_papers: number;
+    unanalyzed_papers: number;
+    coverage_percentage: number;
+  };
+  insights: {
+    total_insights: number;
+    gaps_count: number;
+    innovations_count: number;
+    contradictions_count: number;
+    opportunities_count: number;
+    by_type: Record<string, number>;
+  };
+  relationships: {
+    total_relationships: number;
+    by_type: Record<string, number>;
+    average_strength: number;
+  };
+}
+
+export interface BackendSearchResultPaper {
+  id?: string | null;
+  title: string;
+  abstract?: string | null;
+  authors?: any;
+  publication_year?: number | null;
+  doi?: string | null;
+  url?: string | null;
+  pdf_url?: string | null;
+  source?: string | null;
+  citation_count: number;
+  venue?: string | null;
+  is_open_access?: boolean | null;
+  created_at?: string | null;
+  is_attached: boolean;
+  relevance_score?: number | null;
+  rank?: number | null;
+  semantic_scholar_id?: string | null;
+  fields_of_study?: string[] | null;
+}
+
+export interface BackendSearchResponse {
+  project_id: string;
+  query: string;
+  total_results: number;
+  results: BackendSearchResultPaper[];
+  source: string;
+  note?: string | null;
+}
+
+export interface BackendSynthesisRelationship {
+  source_paper_title: string;
+  target_paper_title: string;
+  relationship_type: string;
+  confidence: number;
+  evidence?: string;
+}
+
+export interface BackendCrossPaperSynthesis {
+  common_methods: string[];
+  common_datasets: string[];
+  major_findings: string[];
+  contradictions: string[];
+  research_trends: string[];
+  limitations_across_papers: string[];
+  research_gaps: string[];
+  future_directions: string[];
+  relationships: BackendSynthesisRelationship[];
+}
+
+export interface BackendSynthesisResponse {
+  project_id: string;
+  papers_analyzed: number;
+  synthesis: BackendCrossPaperSynthesis;
+  insights_created: number;
+  relationships_created: number;
+}
+
+export interface BackendCollectionAnalysisResponse {
+  project_id: string;
+  total: number;
+  skipped_already_analyzed: number;
+  to_analyze: number;
+  analyzed: number;
+  failed: number;
+  errors: { paper: string; error: string }[];
+  papers: { paper_id: string; title: string; status: string }[];
+}
+
+export interface BackendPaperSource {
+  id: string;
+  paper_id: string;
+  source_name: string;
+  source_identifier: string;
+  source_url?: string | null;
+  created_at: string;
+}
+
+export interface BackendEvidenceItem {
+  id: string;
+  type: string;
+  paper_id?: string | null;
+  paper_title?: string | null;
+  authors?: any;
+  publication_year?: number | null;
+  doi?: string | null;
+  source_venue?: string | null;
+  url?: string | null;
+  quote_or_text: string;
+  related_insight_title?: string | null;
+  insight_type?: string | null;
+  confidence?: number | null;
+  sources: BackendPaperSource[];
+}
+
+export interface BackendProjectEvidenceResponse {
+  project_id: string;
+  total_evidence_items: number;
+  items: BackendEvidenceItem[];
+}
+
+export interface BackendReport {
+  id: string;
+  project_id: string;
+  title: string;
+  content: string;
+  citation_style?: string | null;
+  format: 'pdf' | 'markdown' | 'html';
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ResearchMapUIData {
   projectId: string;
   nodes: MapNode[];
@@ -62,6 +243,7 @@ export interface ResearchMapUIData {
   papers: Paper[];
   clusters: string[];
 }
+
 
 /**
  * Fetch projects list from backend
@@ -110,32 +292,101 @@ export async function seedDemoData(projectId: string) {
  * Get or create a default demo project with backend data
  */
 export async function getOrCreateDemoProject(): Promise<string> {
+  const DEMO_PROJECT_TITLE = 'Vision-Based Industrial Waste Sorting';
+
   try {
     const projects = await fetchProjects();
-    if (projects && projects.length > 0) {
-      return projects[0].id;
+    const matchingProjects = projects?.filter(
+      (p: { title: string; id: string }) => p.title === DEMO_PROJECT_TITLE
+    ) || [];
+
+    // Check if any matching project already has graph nodes populated
+    for (const proj of matchingProjects) {
+      try {
+        const mapRes = await fetch(
+          `${API_BASE_URL}/projects/${proj.id}/research-map`
+        );
+        if (mapRes.ok) {
+          const mapData: BackendResearchMapResponse = await mapRes.json();
+          if (mapData.nodes && mapData.nodes.length > 0) {
+            return proj.id;
+          }
+        }
+      } catch (mapErr) {
+        console.warn('Could not verify nodes for matching project:', mapErr);
+      }
+    }
+
+    // If matching project exists but has 0 papers/nodes, seed demo data into the first one
+    if (matchingProjects.length > 0) {
+      await seedDemoData(matchingProjects[0].id);
+      return matchingProjects[0].id;
     }
   } catch (err) {
-    console.warn('Backend reachability issue, attempting creation:', err);
+    console.warn('Backend reachability issue or project fetch error:', err);
   }
 
-  // Create default project
+  // If no matching project exists, create one
   const newProj = await createProject({
     title: 'Vision-Based Industrial Waste Sorting',
     research_question: 'How effectively can computer vision classify recyclable waste?',
-    description: 'MVP research project on industrial waste classification topology.',
+    description: 'MVP study on CV waste sorting.',
   });
 
-  // Populate with deterministic backend demo data
   await seedDemoData(newProj.id);
   return newProj.id;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Resolve frontend project ID to backend PostgreSQL UUID
+ */
+export async function resolveResearchMapProjectId(
+  frontendProjectId?: string
+): Promise<string> {
+  if (frontendProjectId && UUID_REGEX.test(frontendProjectId)) {
+    return frontendProjectId;
+  }
+
+  try {
+    const projects = await fetchProjects();
+    if (frontendProjectId && projects && Array.isArray(projects)) {
+      const match = projects.find(
+        (p: { id: string; title: string }) =>
+          p.id === frontendProjectId || p.title.toLowerCase().includes(frontendProjectId.toLowerCase())
+      );
+      if (match) return match.id;
+    }
+  } catch (e) {
+    console.warn('Error matching project ID:', e);
+  }
+
+  return getOrCreateDemoProject();
+}
+
+/**
+ * Fetch paper metadata details from backend
+ */
+export async function fetchPaperDetails(paperId: string): Promise<BackendSearchResultPaper | null> {
+  if (!paperId || !UUID_REGEX.test(paperId)) return null;
+  try {
+    const res = await fetch(`${API_BASE_URL}/papers/${paperId}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Failed to fetch paper: ${res.statusText}`);
+    return res.json();
+  } catch (err) {
+    console.warn(`Could not fetch details for paper ${paperId}:`, err);
+    return null;
+  }
 }
 
 /**
  * Fetch project papers from backend
  */
 export async function fetchProjectPapers(projectId: string): Promise<BackendProjectPaper[]> {
-  const res = await fetch(`${API_BASE_URL}/projects/${projectId}/papers`);
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/papers`);
   if (!res.ok) {
     throw new Error(`Failed to fetch project papers: ${res.statusText}`);
   }
@@ -143,16 +394,348 @@ export async function fetchProjectPapers(projectId: string): Promise<BackendProj
 }
 
 /**
- * Fetch Research Map from backend and adapt it for frontend rendering
+ * Fetch paper analysis from backend
  */
-export async function fetchResearchMap(projectId: string): Promise<ResearchMapUIData> {
-  let res = await fetch(`${API_BASE_URL}/projects/${projectId}/research-map`);
+export async function fetchPaperAnalysis(
+  paperId: string
+): Promise<PaperAnalysis | null> {
+  const res = await fetch(`${API_BASE_URL}/papers/${paperId}/analysis`);
 
   if (res.status === 404) {
-    // Project missing, try demo project setup
-    const newId = await getOrCreateDemoProject();
-    res = await fetch(`${API_BASE_URL}/projects/${newId}/research-map`);
+    return null;
   }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch paper analysis: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch insights and research gaps for a project from backend
+ */
+export async function fetchProjectInsights(
+  projectId?: string,
+  type?: string
+): Promise<BackendInsight[]> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const url = type
+    ? `${API_BASE_URL}/projects/${backendProjectId}/insights?type=${encodeURIComponent(type)}`
+    : `${API_BASE_URL}/projects/${backendProjectId}/insights`;
+  const res = await fetch(url);
+
+  if (res.status === 404) {
+    return [];
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch project insights: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch Project Dashboard overview statistics from backend
+ */
+export async function fetchProjectDashboard(
+  projectId?: string
+): Promise<BackendDashboardData> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/dashboard`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch project dashboard: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Search papers for a project in backend
+ */
+export async function searchProjectPapers(
+  projectId?: string,
+  query?: string
+): Promise<BackendSearchResponse> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const queryParam = query ? `?q=${encodeURIComponent(query)}` : '';
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/search${queryParam}`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to perform search: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Attach an existing backend paper to a project
+ */
+export async function attachPaperToProject(
+  projectId: string | undefined,
+  paperId: string
+): Promise<BackendProjectPaper> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(
+    `${API_BASE_URL}/projects/${backendProjectId}/search/attach/${paperId}`,
+    {
+      method: 'POST',
+    }
+  );
+
+  if (res.status === 409) {
+    throw new Error('This paper is already attached to the research project.');
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to attach paper: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Add a new paper from search and attach to project
+ */
+export async function addPaperFromSearch(
+  projectId: string | undefined,
+  payload: {
+    title: string;
+    abstract?: string;
+    authors?: any;
+    publication_year?: number;
+    doi?: string;
+    url?: string;
+    pdf_url?: string;
+    source?: string;
+    citation_count?: number;
+    venue?: string;
+    is_open_access?: boolean;
+    relevance_score?: number;
+  }
+): Promise<BackendProjectPaper> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/search/add`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 409) {
+    throw new Error('This paper is already attached to the project.');
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to add paper: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Trigger AI analysis of a single paper using OpenRouter
+ */
+export async function triggerPaperAnalysis(
+  paperId: string,
+  refresh: boolean = false
+): Promise<PaperAnalysis> {
+  const endpoint = refresh
+    ? `${API_BASE_URL}/papers/${paperId}/analysis/refresh`
+    : `${API_BASE_URL}/papers/${paperId}/analysis`;
+
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail || `AI analysis request failed (${res.status})`;
+    throw new Error(message);
+  }
+
+  return res.json();
+}
+
+/**
+ * Trigger batch AI analysis of unanalyzed papers in the project collection
+ */
+export async function triggerCollectionAnalysis(
+  projectId?: string
+): Promise<BackendCollectionAnalysisResponse> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/analyze-collection`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail || `Collection analysis request failed (${res.status})`;
+    throw new Error(message);
+  }
+
+  return res.json();
+}
+
+/**
+ * Run cross-paper AI synthesis using OpenRouter for the project
+ */
+export async function triggerAISynthesis(
+  projectId?: string
+): Promise<BackendSynthesisResponse> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/ai-synthesis`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    const message = errorData.detail || `AI synthesis request failed (${res.status})`;
+    throw new Error(message);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch project evidence & provenance list from backend
+ */
+export async function fetchProjectEvidence(
+  projectId?: string
+): Promise<BackendProjectEvidenceResponse> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/evidence`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch project evidence: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch source records for a specific paper
+ */
+export async function fetchPaperSources(paperId: string): Promise<BackendPaperSource[]> {
+  const res = await fetch(`${API_BASE_URL}/papers/${paperId}/sources`);
+
+  if (res.status === 404) {
+    return [];
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch paper sources: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Create a new source record for a paper
+ */
+export async function createPaperSource(
+  paperId: string,
+  payload: {
+    source_name: string;
+    source_identifier: string;
+    source_url?: string;
+  }
+): Promise<BackendPaperSource> {
+  const res = await fetch(`${API_BASE_URL}/papers/${paperId}/sources`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to create paper source: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Generate a comprehensive research report from PostgreSQL project data
+ */
+export async function generateProjectReport(
+  projectId?: string,
+  title?: string
+): Promise<BackendReport> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/reports`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: title || undefined,
+      citation_style: 'IEEE',
+      format: 'markdown',
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to generate research report: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+/**
+ * Fetch all generated reports for a project
+ */
+export async function fetchProjectReports(projectId?: string): Promise<BackendReport[]> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/reports`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch project reports: ${res.statusText}`);
+  }
+
+  const reports: BackendReport[] = await res.json();
+
+  // If no reports generated yet, generate initial demo report and return it
+  if (reports.length === 0) {
+    try {
+      const newReport = await generateProjectReport(backendProjectId);
+      return [newReport];
+    } catch (e) {
+      console.warn('Auto-generation of initial report failed:', e);
+      return [];
+    }
+  }
+
+  return reports;
+}
+
+/**
+ * Fetch specific report details by ID
+ */
+export async function fetchReportById(reportId: string): Promise<BackendReport> {
+  const res = await fetch(`${API_BASE_URL}/reports/${reportId}`);
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch report ${reportId}: ${res.statusText}`);
+  }
+
+  return res.json();
+}
+
+
+
+
+
+
+
+/**
+ * Fetch Research Map from backend and adapt it for frontend rendering
+ */
+export async function fetchResearchMap(projectId?: string): Promise<ResearchMapUIData> {
+  const backendProjectId = await resolveResearchMapProjectId(projectId);
+
+  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/research-map`);
 
   if (!res.ok) {
     throw new Error(`Failed to fetch research map: ${res.statusText}`);
@@ -160,25 +743,15 @@ export async function fetchResearchMap(projectId: string): Promise<ResearchMapUI
 
   const rawMap: BackendResearchMapResponse = await res.json();
 
-  // If no nodes exist in this project yet, auto-seed demo data
-  if (rawMap.nodes.length === 0) {
-    await seedDemoData(projectId);
-    const retryRes = await fetch(`${API_BASE_URL}/projects/${projectId}/research-map`);
-    if (retryRes.ok) {
-      const updatedMap: BackendResearchMapResponse = await retryRes.json();
-      return adaptBackendMapToUI(updatedMap, projectId);
-    }
-  }
-
   // Fetch detailed project papers metadata to enrich nodes
   let projectPapers: BackendProjectPaper[] = [];
   try {
-    projectPapers = await fetchProjectPapers(projectId);
+    projectPapers = await fetchProjectPapers(backendProjectId);
   } catch (e) {
     console.warn('Could not fetch project paper details:', e);
   }
 
-  return adaptBackendMapToUI(rawMap, projectId, projectPapers);
+  return adaptBackendMapToUI(rawMap, backendProjectId, projectPapers);
 }
 
 /**
@@ -238,59 +811,67 @@ function adaptBackendMapToUI(
     };
   });
 
-  const links: MapLink[] = rawMap.edges.map((edge) => ({
-    source: edge.source,
-    target: edge.target,
-    strength: Math.max(1, Math.round(edge.strength * 5)),
-  }));
+  const nodeIds = new Set(nodes.map((n) => n.id));
+  const links: MapLink[] = rawMap.edges
+    .filter((edge) => nodeIds.has(edge.source) && nodeIds.has(edge.target))
+    .map((edge) => ({
+      source: edge.source,
+      target: edge.target,
+      strength: Math.max(1, Math.round(edge.strength * 5)),
+    }));
 
-  const papers: Paper[] = rawMap.nodes.map((node) => {
+  const papers: Paper[] = rawMap.nodes.map((node, nodeIndex) => {
     const pp = paperDetailsMap.get(node.paper_id);
     const p = pp?.paper;
-    const authorsArr = Array.isArray(p?.authors) ? p.authors : p?.authors ? [p.authors] : ['ResearchIQ Author'];
+    const authorsArr = Array.isArray(p?.authors)
+      ? p.authors
+      : typeof p?.authors === 'string'
+      ? [p.authors]
+      : [];
+    const nodeCluster = nodes[nodeIndex]?.cluster || 'General';
 
     return {
       id: node.paper_id,
-      displayId: `P${node.paper_id.slice(0, 2).toUpperCase()}`,
+      displayId: `P${node.paper_id.slice(0, 4).toUpperCase()}`,
       title: node.label,
       authors: authorsArr,
-      year: node.year || 2025,
-      venue: p?.venue || 'Peer-Reviewed Conference',
-      citations: p?.citation_count || 20,
-      relevanceScore: pp?.relevance_score ? Math.round(pp.relevance_score) : 85,
-      isOpenAccess: p?.is_open_access ?? true,
+      year: node.year || new Date().getFullYear(),
+      venue: p?.venue || '',
+      citations: p?.citation_count ?? 0,
+      relevanceScore: pp?.relevance_score ? Math.round(pp.relevance_score) : 0,
+      isOpenAccess: p?.is_open_access ?? false,
       source: (p?.source as any) || 'Semantic Scholar',
       isVerified: true,
       isDemoPaper: false,
-      abstract: p?.abstract || 'PostgreSQL stored research abstract detailing methodologies and experimental findings.',
-      methodology: 'Deep neural network architecture with automated feature extraction.',
-      dataset: 'Industrial Waste Benchmark Dataset',
-      datasetSize: '50,000 samples',
-      evaluationMetric: 'mAP@0.5',
-      bestResult: '94.2%',
-      advantages: ['High throughput', 'Robust feature extraction'],
-      limitations: ['Requires GPU acceleration'],
-      innovations: ['Novel spatial-temporal attention'],
-      futureWork: ['Edge quantization'],
-      cluster: 'Computer Vision',
-      whyRelevant: 'Directly addresses the primary research question.',
+      abstract: p?.abstract || '',
+      methodology: '',
+      dataset: '',
+      datasetSize: '',
+      evaluationMetric: '',
+      bestResult: '',
+      advantages: [],
+      limitations: [],
+      innovations: [],
+      futureWork: [],
+      cluster: nodeCluster,
+      whyRelevant: '',
       evidenceThreads: [],
       fullTextSections: {
-        abstract: p?.abstract || 'Abstract text',
-        introduction: 'Introduction section content...',
-        methodology: 'Methodology details...',
-        results: 'Results and evaluation...',
-        limitations: 'Limitations analysis...',
-        futureWork: 'Future work directions...',
+        abstract: p?.abstract || '',
+        introduction: '',
+        methodology: '',
+        results: '',
+        limitations: '',
+        futureWork: '',
         references: [],
       },
       interpretation: {
-        problem: 'Automated waste classification bottleneck',
-        approach: 'Computer vision framework',
-        data: 'Annotated recycling dataset',
-        result: 'High accuracy classification',
-        limitation: 'Computational complexity',
-        contribution: 'State of the art benchmark',
+        problem: '',
+        approach: '',
+        data: '',
+        result: '',
+        limitation: '',
+        contribution: '',
       },
     };
   });
