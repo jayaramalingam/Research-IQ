@@ -340,23 +340,30 @@ export async function getOrCreateDemoProject(): Promise<string> {
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Resolve frontend project ID to backend PostgreSQL UUID
+ * Resolve frontend project ID to backend PostgreSQL / SQLite UUID
  */
 export async function resolveResearchMapProjectId(
   frontendProjectId?: string
 ): Promise<string> {
-  if (frontendProjectId && UUID_REGEX.test(frontendProjectId)) {
-    return frontendProjectId;
-  }
-
   try {
     const projects = await fetchProjects();
-    if (frontendProjectId && projects && Array.isArray(projects)) {
-      const match = projects.find(
+    if (projects && Array.isArray(projects) && projects.length > 0) {
+      if (frontendProjectId) {
+        const match = projects.find(
+          (p: { id: string; title: string }) =>
+            p.id === frontendProjectId ||
+            (p.title && frontendProjectId && p.title.toLowerCase().includes(frontendProjectId.toLowerCase()))
+        );
+        if (match) return match.id;
+      }
+
+      // If specific ID wasn't found, use vision demo project or first project
+      const demo = projects.find(
         (p: { id: string; title: string }) =>
-          p.id === frontendProjectId || p.title.toLowerCase().includes(frontendProjectId.toLowerCase())
+          p.title && p.title.toLowerCase().includes('vision')
       );
-      if (match) return match.id;
+      if (demo) return demo.id;
+      return projects[0].id;
     }
   } catch (e) {
     console.warn('Error matching project ID:', e);
@@ -442,8 +449,13 @@ export async function fetchProjectInsights(
 export async function fetchProjectDashboard(
   projectId?: string
 ): Promise<BackendDashboardData> {
-  const backendProjectId = await resolveResearchMapProjectId(projectId);
-  const res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/dashboard`);
+  let backendProjectId = await resolveResearchMapProjectId(projectId);
+  let res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/dashboard`);
+
+  if (res.status === 404) {
+    backendProjectId = await getOrCreateDemoProject();
+    res = await fetch(`${API_BASE_URL}/projects/${backendProjectId}/dashboard`);
+  }
 
   if (!res.ok) {
     throw new Error(`Failed to fetch project dashboard: ${res.statusText}`);

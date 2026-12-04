@@ -1,8 +1,13 @@
 .venv/
+venv/
 __pycache__/
 *.pyc
-.env
+*.pyo
+*.pyd
 .pytest_cache/
 *.db
 *.sqlite
 *.sqlite3
+.env
+!.env.example
+

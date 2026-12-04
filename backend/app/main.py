@@ -35,6 +35,15 @@ app.add_middleware(
 
 app.include_router(api_router, prefix="/api")
 
+@app.get("/")
+def root():
+    return {
+        "message": "ResearchIQ Backend API is running",
+        "docs": "/docs",
+        "health": "/health",
+        "version": "0.1.0"
+    }
+
 @app.get("/health")
 def health_check():
     return {
