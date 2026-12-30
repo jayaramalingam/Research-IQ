@@ -1,135 +1,278 @@
-# ResearchIQ
+# 🔬 ResearchIQ – AI Research Intelligence Platform
 
-Full-stack research intelligence platform combining a **React + TypeScript + Vite** frontend with a **FastAPI + SQLAlchemy** backend for scholarly paper discovery, structured paper analysis, cross-paper AI synthesis, and research mapping.
+**ResearchIQ** is a full-stack AI-powered research intelligence platform designed to simplify academic research. It helps researchers discover scholarly papers, extract structured insights, analyze multiple research papers, identify research gaps, and visualize relationships between studies using AI-powered analysis.
 
-## Features
+Built with React, TypeScript, FastAPI, and SQLAlchemy, ResearchIQ combines modern web technologies with AI integrations to make literature review and research analysis more efficient.
 
-- **Project Workspace & Dashboard:** Organize research questions into projects with paper counts, analysis coverage, insight summaries, and relationship metrics.
-- **Scholarly Search & Ingestion:** Search papers via Semantic Scholar and attach or import papers directly into a project.
-- **Structured Paper Analysis:** Generate and inspect AI-extracted summaries, problems, methodologies, datasets, results, limitations, contributions, and future work per paper.
-- **Cross-Paper AI Synthesis:** Analyze a project's paper collection to extract similarities, differences, trends, research gaps, innovations, contradictions, opportunities, and future scope.
-- **Interactive Research Map & Comparison:** Visualize paper relationship graphs, compare papers side by side, inspect evidence threads, and review literature.
-- **Report Generation:** Create, list, and retrieve structured project research reports.
+## ✨ Features
 
-## Tech Stack
+- **Project Workspace & Dashboard** – Organize research questions into projects and track paper counts, analysis coverage, insights, and research relationships.
 
-- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4, Recharts, Motion, Lucide React
-- **Backend:** FastAPI, Uvicorn, SQLAlchemy 2, Alembic, Pydantic, httpx, python-dotenv
-- **Database:** PostgreSQL (`psycopg`) or SQLite (for local development)
-- **External Integrations:** OpenRouter (AI paper analysis & synthesis) and Semantic Scholar (scholarly paper search)
+- **Scholarly Paper Search** – Discover academic papers using Semantic Scholar and import relevant papers directly into research projects.
 
-## Repository Structure
+- **AI Paper Analysis** – Automatically extract structured information, including summaries, research problems, methodologies, datasets, results, limitations, contributions, and future work.
 
-```text
-Research-IQ/
-├── backend/
-│   ├── alembic/                  # Database migrations
-│   ├── app/
-│   │   ├── api/routes/           # FastAPI route modules (/api/*)
-│   │   ├── core/                 # Environment & app configuration
-│   │   ├── database/             # SQLAlchemy base & session setup
-│   │   ├── models/               # ORM models
-│   │   ├── schemas/              # Pydantic request/response schemas
-│   │   ├── services/             # AI & Semantic Scholar services
-│   │   └── main.py               # FastAPI app entrypoint
-│   ├── tests/                    # Backend pytest suite
-│   ├── .env.example              # Backend environment template
-│   └── requirements.txt          # Python dependencies
-├── src/
-│   ├── components/               # Layout shell, modals, and shared UI
-│   ├── data/                     # Demo dataset
-│   ├── screens/                  # Application screens
-│   ├── services/api.ts           # Backend API client (http://127.0.0.1:8000/api)
-│   ├── App.tsx                   # Main app routing & state
-│   └── types.ts                  # TypeScript types
-├── package.json                  # Frontend scripts & dependencies
-├── tsconfig.json
-└── vite.config.ts
-```
+- **Cross-Paper AI Synthesis** – Analyze multiple papers together to identify similarities, differences, trends, research gaps, innovations, contradictions, and future opportunities.
 
-## Getting Started
+- **Interactive Research Map** – Visualize relationships between scholarly papers through interactive research graphs.
+
+- **Paper Comparison** – Compare research papers side by side and explore their methodologies, findings, and contributions.
+
+- **Evidence & Literature Review** – Inspect evidence threads, paper sources, and research connections.
+
+- **Research Report Generation** – Generate, manage, and retrieve structured research reports for individual projects.
+
+## 🛠️ Tech Stack
+
+| Category | Technologies |
+|---|---|
+| Frontend | React 19, TypeScript |
+| Build Tool | Vite 6 |
+| Styling | Tailwind CSS v4 |
+| Charts | Recharts |
+| Animations | Motion |
+| Icons | Lucide React |
+| Backend | Python, FastAPI |
+| API Server | Uvicorn |
+| ORM | SQLAlchemy 2 |
+| Database Migrations | Alembic |
+| Validation | Pydantic |
+| HTTP Client | httpx |
+| Database | PostgreSQL / SQLite |
+| AI Integration | OpenRouter |
+| Research API | Semantic Scholar |
+
+## 🚀 Getting Started
 
 ### Prerequisites
 
-- **Node.js** (for the React/Vite frontend)
-- **Python 3.10+** (for the FastAPI backend)
-- **PostgreSQL** (recommended) or **SQLite** for local runs
+Make sure the following tools are installed:
 
-### 1. Backend Setup
+- Node.js
+- npm
+- Python 3.10+
+- PostgreSQL (recommended) or SQLite
+- Git
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/jayaramalingam/Research-IQ.git
+```
+
+Navigate to the project directory:
+
+```bash
+cd Research-IQ
+```
+
+## ⚙️ Backend Setup
+
+**1. Navigate to the backend directory**
 
 ```powershell
 cd backend
+```
+
+**2. Create a Python virtual environment**
+
+```powershell
 python -m venv .venv
+```
+
+**3. Activate the virtual environment**
+
+```powershell
 .\.venv\Scripts\Activate.ps1
+```
+
+**4. Install dependencies**
+
+```powershell
 pip install -r requirements.txt
+```
+
+**5. Configure environment variables**
+
+```powershell
 copy .env.example .env
 ```
 
-Edit `backend/.env` and configure your environment variables:
+Open `backend/.env` and configure the following variables:
 
 | Variable | Description |
-| --- | --- |
-| `DATABASE_URL` | PostgreSQL (`postgresql+psycopg://...`) or SQLite (`sqlite:///./researchiq.db`) connection string |
-| `BACKEND_HOST` / `BACKEND_PORT` | Host and port for the API server (defaults: `127.0.0.1:8000`) |
-| `FRONTEND_URL` | Frontend origin for CORS |
-| `OPENROUTER_API_KEY` | OpenRouter API key for AI paper analysis and synthesis |
-| `OPENROUTER_MODEL` | Model identifier for OpenRouter requests |
-| `SEMANTIC_SCHOLAR_API_KEY` | Optional Semantic Scholar API key for higher rate limits |
+|---|---|
+| `DATABASE_URL` | PostgreSQL or SQLite database connection |
+| `BACKEND_HOST` | Backend server host |
+| `BACKEND_PORT` | Backend server port |
+| `FRONTEND_URL` | Frontend URL for CORS |
+| `OPENROUTER_API_KEY` | API key for AI analysis |
+| `OPENROUTER_MODEL` | OpenRouter model identifier |
+| `SEMANTIC_SCHOLAR_API_KEY` | Optional API key for Semantic Scholar |
 
-Run database migrations (when using PostgreSQL/Alembic):
+**6. Run database migrations**
 
 ```powershell
 alembic upgrade head
 ```
 
-Start the FastAPI server:
+**7. Start the FastAPI server**
 
 ```powershell
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-Interactive API documentation is available at `http://127.0.0.1:8000/docs`, and a health check is at `http://127.0.0.1:8000/health`.
+Backend API:
 
-### 2. Frontend Setup
+```text
+http://127.0.0.1:8000
+```
 
-From the repository root:
+Interactive API documentation:
 
-```powershell
+```text
+http://127.0.0.1:8000/docs
+```
+
+Health check:
+
+```text
+http://127.0.0.1:8000/health
+```
+
+## 💻 Frontend Setup
+
+Open a new terminal from the project root.
+
+**1. Install dependencies**
+
+```bash
 npm install
+```
+
+**2. Start the development server**
+
+```bash
 npm run dev
 ```
 
-The frontend runs on `http://localhost:3000` and connects to the backend at `http://127.0.0.1:8000/api`.
+Frontend application:
 
-### Available Frontend Scripts
-
-- `npm run dev` — Start the Vite development server on port `3000`
-- `npm run build` — Build the production bundle into `dist/`
-- `npm run preview` — Preview the production build locally
-- `npm run lint` — Run TypeScript type checking (`tsc --noEmit`)
-
-### Running Backend Tests
-
-From `backend/`:
-
-```powershell
-pytest
+```text
+http://localhost:3000
 ```
 
-## API Overview
+The frontend communicates with the FastAPI backend through:
 
-All API endpoints are mounted under `/api`:
+```text
+http://127.0.0.1:8000/api
+```
 
-- `/api/projects` — Create, list, fetch projects, attach papers, and seed demo data
-- `/api/projects/{project_id}/search` — Search scholarly papers and add/attach results to a project
-- `/api/papers` & `/api/papers/{paper_id}/analysis` — Manage papers and AI paper analyses
-- `/api/projects/{project_id}/analyze-collection` & `/api/projects/{project_id}/ai-synthesis` — Run batch analysis and cross-paper AI synthesis
-- `/api/projects/{project_id}/insights` — Create and list project insights
-- `/api/projects/{project_id}/research-map` — Retrieve graph nodes, edges, and stats
-- `/api/projects/{project_id}/evidence` & `/api/papers/{paper_id}/sources` — Evidence threads and paper sources
-- `/api/projects/{project_id}/dashboard` — Aggregated project and global dashboard metrics
-- `/api/projects/{project_id}/reports` & `/api/reports/{report_id}` — Generate and retrieve project reports
+## 📜 Available Scripts
 
-## License
+### Frontend
 
-Licensed under the [MIT License](LICENSE).
+| Command | Description |
+|---|---|
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Build the production application |
+| `npm run preview` | Preview the production build |
+| `npm run lint` | Run TypeScript type checking |
+
+### Backend
+
+| Command | Description |
+|---|---|
+| `pytest` | Run backend tests |
+| `alembic upgrade head` | Apply database migrations |
+| `python -m uvicorn app.main:app --reload` | Start the FastAPI development server |
+
+## 📂 Project Structure
+
+```text
+Research-IQ/
+│
+├── backend/
+│   ├── alembic/                  # Database migrations
+│   │
+│   ├── app/
+│   │   ├── api/
+│   │   │   └── routes/           # FastAPI API endpoints
+│   │   │
+│   │   ├── core/                 # Application configuration
+│   │   ├── database/             # Database connection and sessions
+│   │   ├── models/               # SQLAlchemy ORM models
+│   │   ├── schemas/              # Pydantic schemas
+│   │   ├── services/             # AI and research services
+│   │   └── main.py               # FastAPI entry point
+│   │
+│   ├── tests/                    # Backend test suite
+│   ├── .env.example              # Environment template
+│   └── requirements.txt          # Python dependencies
+│
+├── src/
+│   ├── components/               # Reusable UI components
+│   ├── data/                     # Demo datasets
+│   ├── screens/                  # Application screens
+│   ├── services/
+│   │   └── api.ts                # Backend API client
+│   ├── App.tsx                   # Main application
+│   └── types.ts                  # TypeScript definitions
+│
+├── package.json                  # Frontend dependencies
+├── tsconfig.json                 # TypeScript configuration
+├── vite.config.ts                # Vite configuration
+└── README.md                     # Project documentation
+```
+
+## 🔗 API Overview
+
+All backend API endpoints are mounted under `/api`.
+
+| Endpoint | Description |
+|---|---|
+| `/api/projects` | Create and manage research projects |
+| `/api/projects/{project_id}/search` | Search scholarly papers |
+| `/api/papers` | Manage research papers |
+| `/api/papers/{paper_id}/analysis` | Retrieve AI paper analysis |
+| `/api/projects/{project_id}/analyze-collection` | Analyze a collection of papers |
+| `/api/projects/{project_id}/ai-synthesis` | Generate cross-paper AI synthesis |
+| `/api/projects/{project_id}/insights` | Manage research insights |
+| `/api/projects/{project_id}/research-map` | Retrieve research relationship graphs |
+| `/api/projects/{project_id}/evidence` | Retrieve evidence threads |
+| `/api/projects/{project_id}/dashboard` | Retrieve dashboard metrics |
+| `/api/projects/{project_id}/reports` | Generate research reports |
+| `/api/reports/{report_id}` | Retrieve generated reports |
+
+## 🎯 Project Objectives
+
+- Simplify academic paper discovery and literature review.
+- Automate structured research paper analysis.
+- Identify research gaps and emerging trends.
+- Compare findings across multiple scholarly papers.
+- Visualize relationships between research studies.
+- Generate organized research reports using AI.
+- Demonstrate full-stack development and AI integration.
+
+## 🔮 Future Enhancements
+
+- Export research reports in PDF and DOCX formats.
+- Advanced citation and reference management.
+- Improved research recommendation algorithms.
+- Support for additional scholarly databases.
+- Enhanced collaborative research workspaces.
+
+## 👨‍💻 Developer
+
+**Jaya Ramalingam K**
+
+- GitHub: [@jayaramalingam](https://github.com/jayaramalingam)
+- LinkedIn: [jayaramalingam](https://www.linkedin.com/in/jayaramalingam/)
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).
+
+---
+
+**ResearchIQ – Discover Research. Connect Ideas. Generate Insights.**
